@@ -259,8 +259,8 @@ def load_aal90_clinical_advice():
 
     覆盖 AD/MCI 文献中确认的关键异常脑区：
     - 海马(HIP)、海马旁回(PHG)、楔前叶(PCUN)
-    - 后扣带回(PCG)、角回(ANG)、颞中回(MTG)
-    - 额上回(SFG)、岛叶(INS)
+    - 后扣带回(PCG)、角回(ANG)、颞中回(MTG)、颞下回(ITG)
+    - 额上回(SFG)、岛叶(INS)、梭状回(FFG)
     """
     advice_map = {
         'HIP': ('海马', '内侧颞叶记忆系统的核心结构，AD最早受累区域。'
@@ -282,6 +282,14 @@ def load_aal90_clinical_advice():
         'MTG': ('颞中回', '语义记忆和词汇检索核心脑区。'
                 '度中心度下降与词语提取困难显著相关。',
                 '建议类别流畅性测试(动物命名)；评估词汇联想能力。'),
+        'ITG': ('颞下回', '视觉物体识别和语义处理关键区域。'
+                'AD患者该区常出现萎缩，与视觉失认症和命名困难相关。'
+                '拓扑属性异常反映视觉-语义整合通路受损。',
+                '建议进行物体命名测试；评估视觉辨别能力；'
+                '可考虑Rey复杂图形测验(ROCF)。'),
+        'FFG': ('梭状回', '面孔识别和视觉词形处理核心脑区。'
+                'AD患者该区灰质体积减少，与面孔失认症相关。',
+                '建议进行面孔识别测试；评估阅读流畅性。'),
         'SFGdor': ('额上回(背外侧)', '执行控制网络(DAN)核心节点。'
                    'MCI代偿期该区效率可能升高，AD期则显著下降。',
                    '建议Stroop色词测试；评估工作记忆n-back任务。'),
@@ -293,6 +301,72 @@ def load_aal90_clinical_advice():
         'ACG': ('前扣带回', '执行控制与错误监测关键区。'
                 '效率下降与冲突监测受损、淡漠症状相关。',
                 '建议Flanker任务测试；评估淡漠量表(AES)。'),
+        'CUN': ('楔叶', '视觉皮层V1/V2区所在。'
+                'AD患者可能出现视觉通路早期受累，影响基本视觉处理。',
+                '建议进行对比敏感度测试；评估视觉搜索能力。'),
+        'LING': ('舌回', '初级视觉皮层延伸区。'
+                 '参与视觉信息早期处理，AD患者可能出现视觉注意缺陷。',
+                 '建议评估视觉注意广度；进行线条方向辨别测试。'),
+        'CAL': ('距状裂周围皮层', '初级视觉皮层(V1)核心区。'
+                '负责基本视觉信息接收，AD晚期可能出现视野缺损。',
+                '建议进行视野检查；评估视觉诱发电位(VEP)。'),
+        'SPG': ('顶上小叶', '空间注意和工作记忆关键区。'
+                'AD患者该区激活减弱，与空间定向障碍相关。',
+                '建议进行空间旋转任务；评估地图阅读能力。'),
+        'IPL': ('顶下小叶', '多感觉整合和注意转移中枢。'
+                '包括缘上回和角回，AD早期即出现代谢异常。',
+                '建议评估双重任务能力；进行注意转换测试。'),
+        'SMA': ('辅助运动区', '运动计划和序列执行关键区。'
+                'AD患者可能出现运动启动延迟和执行功能障碍。',
+                '建议进行连续 tapping 测试；评估运动序列学习能力。'),
+        'ORBsup': ('眶额回', '奖赏处理和决策制定核心脑区。'
+                   'AD患者可能出现冲动控制障碍和情感淡漠。',
+                   '建议评估决策制定能力；进行Iowa赌博任务。'),
+        'MFG': ('额中回', '工作记忆和注意控制关键区。'
+                ' dorsolateral prefrontal cortex (DLPFC) 组成部分。',
+                '建议进行n-back工作记忆测试；评估注意持久性。'),
+        'IFGoper': ('额下回(盖部)', '语言产生和句法处理关键区。'
+                    'Broca区组成部分，AD患者可能出现语法简化。',
+                    '建议进行句子复述测试；评估语法复杂性。'),
+        'IFGtriang': ('额下回(三角部)', '语义检索和抑制控制关键区。'
+                      '参与词汇选择和干扰抑制，AD早期受累。',
+                      '建议进行Stroop测试；评估语义抑制能力。'),
+        'ROL': ('Rolandic operculum', '次级感觉运动皮层。'
+                '参与口腔运动和言语运动控制。',
+                '建议评估言语流畅性；进行口腔运动协调测试。'),
+        'HES': ('Heschl回', '初级听觉皮层。'
+                '负责基本听觉信息处理，AD患者可能出现听觉加工延迟。',
+                '建议进行听觉反应时测试；评估音调辨别能力。'),
+        'STG': ('颞上回', '听觉联合皮层和语言理解关键区。'
+                'Wernicke区组成部分，AD患者可能出现听 comprehension 障碍。',
+                '建议进行听觉 comprehension 测试；评估语音工作记忆。'),
+        'TPOsup': ('颞极-颞上回', '社会认知和语义记忆整合区。'
+                   '参与面孔-声音关联和社会情境理解。',
+                   '建议评估社会情境判断；进行面孔-声音匹配测试。'),
+        'TPOmid': ('颞极-颞中回', '自传体记忆和社会语义整合区。'
+                   'AD患者可能出现个人历史记忆碎片化。',
+                   '建议进行自传体记忆访谈；评估个人事实知识。'),
+        'TPOinf': ('颞极-颞下回', '概念知识和语义网络枢纽。'
+                   '参与抽象概念处理和语义分类。',
+                   '建议进行物品分类测试；评估概念流畅性。'),
+        'PAL': ('苍白球', '基底节组成部分，参与运动调节。'
+                'AD患者可能出现运动迟缓和步态异常。',
+                '建议进行步态分析；评估运动启动时间。'),
+        'PUT': ('壳核', '基底节主要输入核团。'
+                '参与习惯学习和程序性记忆，AD晚期受累。',
+                '建议评估程序性学习能力；进行镜像绘图测试。'),
+        'CAU': ('尾状核', '基底节认知环路关键节点。'
+                '参与目标导向行为和认知灵活性。',
+                '建议进行Wisconsin卡片分类测试；评估认知转换能力。'),
+        'THA': ('丘脑', '感觉信息中继站和意识调节中枢。'
+                'AD患者可能出现丘脑萎缩，影响信息整合。',
+                '建议评估觉醒水平；进行感觉门控测试。'),
+        'AMY': ('杏仁核', '情绪处理和恐惧条件反射核心结构。'
+                'AD早期即出现萎缩，与情绪识别障碍相关。',
+                '建议进行面部情绪识别测试；评估焦虑反应。'),
+        'DCG': ('扣带回中部', '认知控制和冲突监测关键区。'
+                '参与错误检测和反应抑制，AD患者效率下降。',
+                '建议进行Go/No-go测试；评估反应抑制能力。'),
     }
     return advice_map
 
@@ -352,6 +426,179 @@ def reverse_map_features(top_indices: list,
         results.append(entry)
 
     return results
+
+
+# ================================================================
+# AAL90 脑区 MNI 坐标表（近似质心坐标，单位：mm）
+# 数据来源：基于 AAL90 模板文献中的典型坐标
+# ================================================================
+@st.cache_data
+def load_aal90_coordinates():
+    """加载 AAL90 脑区的近似 MNI 坐标。
+    
+    Returns:
+        dict: {脑区缩写: (x, y, z)} 坐标字典
+    """
+    coordinates = {
+        # 额叶 (Frontal Lobe)
+        'PreCG.L': (-42, -12, 54), 'PreCG.R': (42, -12, 54),
+        'SFG.L': (-18, 54, 36), 'SFG.R': (18, 54, 36),
+        'SFGmed.L': (-6, 54, 30), 'SFGmed.R': (6, 54, 30),
+        'ORBsup.L': (-18, 42, -12), 'ORBsup.R': (18, 42, -12),
+        'MFG.L': (-36, 36, 30), 'MFG.R': (36, 36, 30),
+        'ORBmid.L': (-24, 48, -12), 'ORBmid.R': (24, 48, -12),
+        'IFGoper.L': (-48, 12, 18), 'IFGoper.R': (48, 12, 18),
+        'IFGtriang.L': (-42, 30, 18), 'IFGtriang.R': (42, 30, 18),
+        'ORBinf.L': (-30, 36, -12), 'ORBinf.R': (30, 36, -12),
+        'ROL.L': (-48, -6, 12), 'ROL.R': (48, -6, 12),
+        
+        # 运动辅助区
+        'SMA.L': (-6, 6, 60), 'SMA.R': (6, 6, 60),
+        'OLF.L': (-12, 30, -18), 'OLF.R': (12, 30, -18),
+        
+        # 扣带回 (Cingulate Gyrus)
+        'ACG.L': (-6, 36, 24), 'ACG.R': (6, 36, 24),
+        'DCG.L': (-6, -12, 36), 'DCG.R': (6, -12, 36),
+        'PCG.L': (-6, -36, 30), 'PCG.R': (6, -36, 30),
+        
+        # 枕叶 (Occipital Lobe)
+        'CUN.L': (-12, -78, 24), 'CUN.R': (12, -78, 24),
+        'LING.L': (-18, -66, -6), 'LING.R': (18, -66, -6),
+        'CAL.L': (-12, -72, 6), 'CAL.R': (12, -72, 6),
+        
+        # 顶叶 (Parietal Lobe)
+        'SPG.L': (-24, -60, 60), 'SPG.R': (24, -60, 60),
+        'IPL.L': (-42, -48, 42), 'IPL.R': (42, -48, 42),
+        'Supramarginal.L': (-54, -36, 30), 'Supramarginal.R': (54, -36, 30),
+        'ANG.L': (-42, -66, 36), 'ANG.R': (42, -66, 36),
+        
+        # 颞叶 (Temporal Lobe)
+        'STG.L': (-54, -30, 12), 'STG.R': (54, -30, 12),
+        'TPOsup.L': (-54, 0, -12), 'TPOsup.R': (54, 0, -12),
+        'HES.L': (-42, -18, 12), 'HES.R': (42, -18, 12),
+        'MTG.L': (-54, -36, -6), 'MTG.R': (54, -36, -6),
+        'TPOmid.L': (-54, -6, -18), 'TPOmid.R': (54, -6, -18),
+        'ITG.L': (-54, -18, -24), 'ITG.R': (54, -18, -24),
+        'TPOinf.L': (-54, 6, -24), 'TPOinf.R': (54, 6, -24),
+        'FFG.L': (-36, -42, -18), 'FFG.R': (36, -42, -18),
+        
+        # 内侧颞叶 (Medial Temporal Lobe)
+        'HIP.L': (-24, -18, -18), 'HIP.R': (24, -18, -18),
+        'PHG.L': (-24, -30, -12), 'PHG.R': (24, -30, -12),
+        'AMY.L': (-21, -6, -18), 'AMY.R': (21, -6, -18),
+        
+        # 岛叶 (Insula)
+        'INS.L': (-36, 12, 6), 'INS.R': (36, 12, 6),
+        
+        # 楔前叶/后扣带区域
+        'PCUN.L': (-12, -54, 30), 'PCUN.R': (12, -54, 30),
+        
+        # 皮层下结构 (Subcortical)
+        'PAL.L': (-21, -6, -6), 'PAL.R': (21, -6, -6),
+        'PUT.L': (-27, 6, -6), 'PUT.R': (27, 6, -6),
+        'CAU.L': (-12, 12, 6), 'CAU.R': (12, 12, 6),
+        'THA.L': (-12, -18, 6), 'THA.R': (12, -18, 6),
+    }
+    return coordinates
+
+
+# ================================================================
+# 3D 脑图可视化函数
+# ================================================================
+def plot_brain_3d_interactive(deviations_460: np.ndarray, 
+                               aal_map: dict,
+                               coordinates: dict,
+                               top_n: int = 20,
+                               show_all: bool = False) -> go.Figure:
+    """3D 交互式脑图：用颜色和大小编码脑区异常程度。
+    
+    Args:
+        deviations_460: 460维偏离度数组 |sample - scaler.mean_|
+        aal_map: AAL90映射字典
+        coordinates: {脑区缩写: (x, y, z)} 坐标字典
+        top_n: 默认显示的Top N异常脑区数量
+        show_all: 是否显示全部90个脑区
+    
+    Returns:
+        Plotly Figure 对象
+    """
+    # Step 1: 聚合每脑区的平均偏离度（5类属性）
+    region_devs = {}
+    for region_idx in range(90):
+        region_total = 0.0
+        for attr_type in range(5):  # BC, DC, NCC, NE, NLE
+            fidx = 10 + attr_type * 90 + region_idx
+            if fidx < len(deviations_460):
+                region_total += float(deviations_460[fidx])
+        abbr = aal_map.get(10 + region_idx, ('?', '?', '?'))[0]
+        region_devs[abbr] = region_total / 5.0
+    
+    # Step 2: 筛选要显示的脑区
+    if not show_all:
+        # 按偏离度降序排序，取 Top N
+        sorted_regions = sorted(region_devs.items(), key=lambda x: x[1], reverse=True)[:top_n]
+        display_regions = {abbr: dev for abbr, dev in sorted_regions}
+    else:
+        display_regions = region_devs
+    
+    # Step 3: 准备 3D 散点数据
+    x_coords, y_coords, z_coords = [], [], []
+    colors, sizes, labels, texts = [], [], [], []
+    
+    for abbr, dev in display_regions.items():
+        if abbr in coordinates:
+            x, y, z = coordinates[abbr]
+            x_coords.append(x)
+            y_coords.append(y)
+            z_coords.append(z)
+            colors.append(dev)
+            sizes.append(8 + dev * 0.3)  # 大小随偏离度变化（基础8 + 缩放）
+            labels.append(abbr)
+            texts.append(f"{abbr}<br>偏离度: {dev:.2f}")
+    
+    # Step 4: 创建 3D 散点图
+    fig = go.Figure(data=[go.Scatter3d(
+        x=x_coords, y=y_coords, z=z_coords,
+        mode='markers',
+        marker=dict(
+            size=sizes,
+            color=colors,
+            colorscale='RdYlGn_r',  # 红-黄-绿反转（红=高偏离，绿=正常）
+            showscale=True,
+            colorbar=dict(
+                title='偏离度',
+                thickness=15,
+                tickfont=dict(size=10),
+            ),
+            opacity=0.85,
+            line=dict(color='white', width=0.5),
+        ),
+        text=texts,
+        hovertemplate='%{text}<extra></extra>',
+        name='脑区',
+    )])
+    
+    # Step 5: 布局设置
+    fig.update_layout(
+        title=dict(
+            text=f'3D 脑区异常空间分布 ({"全部90脑区" if show_all else f"Top {top_n} 异常脑区"})',
+            font=dict(size=16),
+            x=0.5,
+        ),
+        scene=dict(
+            xaxis_title='X (左右轴)',
+            yaxis_title='Y (前后轴)',
+            zaxis_title='Z (上下轴)',
+            aspectmode='cube',
+            camera=dict(eye=dict(x=1.8, y=1.8, z=1.5)),  # 初始视角
+            bgcolor='rgba(240, 240, 240, 0.1)',
+        ),
+        height=600,
+        margin=dict(l=0, r=0, b=0, t=50),
+        legend=dict(font=dict(size=11)),
+    )
+    
+    return fig
 
 
 # ================================================================
@@ -944,6 +1191,37 @@ def main():
                 st.plotly_chart(
                     plot_brain_region_heatmap(deviations, aal_map, top_n=20),
                     use_container_width=True)
+
+                # ---- ✨ 新增：3D 脑图可视化 ----
+                st.markdown('---')
+                st.markdown('### 🧠 3D 脑区空间分布')
+                
+                # 加载坐标数据
+                coordinates = load_aal90_coordinates()
+                
+                # 过滤控制
+                col_3d1, col_3d2 = st.columns([1, 3])
+                with col_3d1:
+                    show_all_3d = st.checkbox('显示全部90脑区', value=False,
+                                             help='默认仅显示Top 20异常脑区，勾选后查看全部')
+                with col_3d2:
+                    if not show_all_3d:
+                        top_n_3d = st.slider('显示 Top N 异常脑区', 
+                                            min_value=5, max_value=40, value=20, step=5,
+                                            help='仅显示偏离度最高的N个脑区')
+                    else:
+                        top_n_3d = 90
+                
+                st.caption('💡 **交互提示**：鼠标左键拖动旋转视角 | 滚轮缩放 | 悬停查看脑区名称和偏离度')
+                st.caption('🎨 **颜色说明**：🔴 红色=高偏离度（显著异常）| 🟡 黄色=中等 | 🟢 绿色=接近正常')
+                
+                fig_3d = plot_brain_3d_interactive(
+                    deviations, aal_map, coordinates,
+                    top_n=top_n_3d, show_all=show_all_3d
+                )
+                st.plotly_chart(fig_3d, use_container_width=True, height=600)
+
+                # ---- 度中心度偏离图 ----
                 st.markdown('#### 📊 度中心度偏离 Top30')
                 st.caption('度中心度(DC)反映脑区连接强度，是AD最敏感拓扑属性之一。')
                 st.plotly_chart(
