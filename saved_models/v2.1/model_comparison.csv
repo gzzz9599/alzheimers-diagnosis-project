@@ -1,0 +1,7 @@
+﻿Model,Accuracy,MacroF1,AD_Recall,MCI_Recall,NC_Recall
+XGBoost,78.57%,0.817,1.000,0.722,0.736
+Ensemble(Voting),76.59%,0.801,1.000,0.722,0.691
+RandomForest(Best),76.19%,0.798,1.000,0.756,0.655
+SVM(Best),76.19%,0.799,1.000,0.844,0.582
+GaussianNB,75.79%,0.788,1.000,1.000,0.445
+GradientBoosting(Best),73.02%,0.771,1.000,0.678,0.645
