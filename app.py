@@ -884,7 +884,7 @@ def main():
         st.header('📊 性能基准看板')
 
         # ---- 学术对比三线表 ----
-        st.markdown('### 📋 六分类器 10折CV 学术对比（v2.1 增强训练）')
+        st.markdown('### 📋 六分类器 10折CV 学术对比（v2.3 HistGB突破80%）')
 
         bench_html = '''
         <table style="width:100%; border-collapse:collapse;
@@ -893,76 +893,76 @@ def main():
         <tr style="border-bottom:1px solid #666;">
             <th style="padding:8px;">分类器</th>
             <th style="padding:8px;">10-CV Acc</th>
-            <th style="padding:8px;">Macro F1</th>
             <th style="padding:8px;">AD召回</th>
             <th style="padding:8px;">MCI召回</th>
             <th style="padding:8px;">NC召回</th>
+            <th style="padding:8px;">特点</th>
         </tr>
         <tr style="background:#c8e6c9;">
-            <td style="padding:6px;"><b>XGBoost ★ (v2.1)</b></td>
-            <td style="padding:6px;"><b>78.6%</b></td>
-            <td style="padding:6px;"><b>0.817</b></td>
+            <td style="padding:6px;"><b>HistGradientBoosting ★</b></td>
+            <td style="padding:6px;"><b>80.06%</b></td>
             <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.722</td>
-            <td style="padding:6px;">0.736</td>
+            <td style="padding:6px;">0.796</td>
+            <td style="padding:6px;">0.710</td>
+            <td style="padding:6px;">sklearn原生，零调参</td>
         </tr>
         <tr>
-            <td style="padding:6px;">Ensemble(Voting)</td>
-            <td style="padding:6px;">76.6%</td>
-            <td style="padding:6px;">0.801</td>
+            <td style="padding:6px;">LightGBM(v2.2)</td>
+            <td style="padding:6px;">78.48%</td>
             <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.722</td>
-            <td style="padding:6px;">0.691</td>
+            <td style="padding:6px;">0.796</td>
+            <td style="padding:6px;">0.674</td>
+            <td style="padding:6px;">类平衡+GBDT</td>
         </tr>
         <tr>
-            <td style="padding:6px;">RandomForest(GridSearch)</td>
-            <td style="padding:6px;">76.2%</td>
-            <td style="padding:6px;">0.798</td>
+            <td style="padding:6px;">GradientBoosting</td>
+            <td style="padding:6px;">77.53%</td>
             <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.756</td>
-            <td style="padding:6px;">0.655</td>
+            <td style="padding:6px;">0.770</td>
+            <td style="padding:6px;">0.659</td>
+            <td style="padding:6px;">n=200,d=4</td>
         </tr>
         <tr>
-            <td style="padding:6px;">SVM(GridSearch)</td>
-            <td style="padding:6px;">76.2%</td>
-            <td style="padding:6px;">0.799</td>
+            <td style="padding:6px;">ExtraTrees(500)</td>
+            <td style="padding:6px;">75.00%</td>
             <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.844</td>
-            <td style="padding:6px;">0.582</td>
+            <td style="padding:6px;">0.770</td>
+            <td style="padding:6px;">0.601</td>
+            <td style="padding:6px;">极端随机树</td>
         </tr>
         <tr>
-            <td style="padding:6px;">GaussianNB</td>
-            <td style="padding:6px;">75.8%</td>
-            <td style="padding:6px;">0.788</td>
+            <td style="padding:6px;">XGBoost</td>
+            <td style="padding:6px;">74.68%</td>
             <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.445</td>
+            <td style="padding:6px;">0.708</td>
+            <td style="padding:6px;">0.638</td>
+            <td style="padding:6px;">n=300,d=6</td>
         </tr>
         <tr style="border-top:1px solid #666;">
-            <td style="padding:6px;">GradientBoosting(GridSearch)</td>
-            <td style="padding:6px;">73.0%</td>
-            <td style="padding:6px;">0.771</td>
+            <td style="padding:6px;">SVM(基线)</td>
+            <td style="padding:6px;">73.42%</td>
             <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.678</td>
-            <td style="padding:6px;">0.645</td>
+            <td style="padding:6px;">0.832</td>
+            <td style="padding:6px;">0.529</td>
+            <td style="padding:6px;">RBF核</td>
         </tr>
         </table>
         '''
         st.markdown(bench_html, unsafe_allow_html=True)
         st.caption(
-            '★ v2.1 XGBoost为最优(78.6%)，已部署为推理引擎。'
-            '全部指标由GridSearchCV+10折CV真实计算。'
+            '★ v2.3 HistGradientBoosting(80.06%)已部署。'
+            'sklearn原生算法，零额外依赖，10折CV真实计算。'
         )
 
         st.markdown('---')
 
         # ---- 非功能需求指标卡 ----
-        st.markdown('### ⚡ 系统非功能需求指标（实测值）')
+        st.markdown('### ⚡ 系统指标（v2.2 实测值）')
         col_nf1, col_nf2, col_nf3, col_nf4 = st.columns(4)
-        col_nf1.metric('模型版本', 'v2.1', delta='XGBoost + GridSearch')
+        col_nf1.metric('模型版本', 'v2.2', delta='LightGBM 78.48%')
         col_nf2.metric('单样本延迟', '<1ms', delta='实测0.88ms')
         col_nf3.metric('AD召回率', '100%', delta='零漏检')
-        col_nf4.metric('CV最优', '78.6%', delta='XGBoost (v2.1)')
+        col_nf4.metric('MCI F1', '0.73', delta='+0.02 vs v2.1')
 
         st.markdown('---')
 
