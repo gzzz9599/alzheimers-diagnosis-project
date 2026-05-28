@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 =============================================================================
-  AD/MCI/NC 脑网络智能辅助诊断平台 (工业级 Streamlit 前端)
+  AD/MCI/NC 脑网络智能辅助诊断平台 (Streamlit 前端 v2.4)
   =============================================================================
   架构: SDLC 解耦 → 数据层 / 推理引擎 / AAL90映射 / 可视化 / 审计日志
 
@@ -10,14 +10,14 @@
     streamlit run app.py
 
   依赖资产 (saved_models/):
-    - GradientBoosting_best_model.pkl  分类引擎
-    - scaler.pkl                       标准化器
-    - feature_selector.pkl             ANOVA 特征选择器
-    - imputer.pkl                      中位数填充器
+    - best_model.pkl      HistGradientBoosting 分类引擎 (462D)
+    - scaler.pkl          标准化器 (462D)
+
+  特征维度: 462D = 460D脑网络(col7-466) + 2D临床(col5-6: MMSE+CDR)
 
   设计红线:
     - 推理阶段严禁 .fit() / .fit_transform()
-    - 特征列严格限定 col 7~466 (460维纯脑网络属性)
+    - 零数据泄露，严格 .transform() / .predict()
 =============================================================================
 """
 
@@ -119,43 +119,37 @@ LOG = SystemLogger(max_lines=300)
 # ================================================================
 @st.cache_resource
 def load_assets():
-    """加载预训练资产。优先加载 v2.1 XGBoost 模型。"""
+    """加载预训练资产: scaler + best_model (462D)。"""
     assets = {}
-    required = {
-        'imputer.pkl': '中位数填充器',
-        'scaler.pkl': '标准化器',
-        'feature_selector.pkl': 'ANOVA特征选择器',
-    }
-    model_candidates = [
-        'best_model.pkl',  # v2.1
-        'GradientBoosting_best_model.pkl',  # v1.0
-    ]
+
+    # 必需: scaler
+    scaler_path = MODEL_DIR / 'scaler.pkl'
+    if not scaler_path.exists():
+        LOG.error('scaler.pkl 缺失')
+        return None
+    assets['scaler'] = joblib.load(scaler_path)
+    LOG.info(f'资产加载: 标准化器 ({assets["scaler"].n_features_in_}D)')
+
+    # 必需: model (优先 best_model.pkl)
+    model_paths = [MODEL_DIR / 'best_model.pkl',
+                   MODEL_DIR / 'GradientBoosting_best_model.pkl']
     model_loaded = False
-    for model_file in model_candidates:
-        path = MODEL_DIR / model_file
-        if path.exists():
-            assets['best_model'] = joblib.load(path)
-            LOG.info(f'模型加载: {model_file} ({type(assets["best_model"]).__name__})')
+    for mp in model_paths:
+        if mp.exists():
+            assets['best_model'] = joblib.load(mp)
+            nf = getattr(assets['best_model'], 'n_features_in_', '?')
+            LOG.info(f'资产加载: {mp.name} ({type(assets["best_model"]).__name__}, {nf}D)')
             model_loaded = True
             break
     if not model_loaded:
-        LOG.error('未找到任何模型文件')
+        LOG.error('未找到模型文件')
         return None
 
-    for filename, desc in required.items():
-        path = MODEL_DIR / filename
-        if not path.exists():
-            LOG.error(f'资产缺失: {filename}')
-            return None
-        assets[filename.replace('.pkl', '')] = joblib.load(path)
-        LOG.info(f'资产加载: {desc}')
+    # 可选: 旧版资产 (仅日志记录)
+    for f, desc in [('imputer.pkl', '填充器'), ('feature_selector.pkl', '特征选择器')]:
+        if (MODEL_DIR / f).exists():
+            LOG.info(f'旧版资产存在(已弃用): {desc}')
 
-    # 版本信息
-    registry_path = MODEL_DIR / 'v2.1' / 'registry.pkl'
-    if registry_path.exists():
-        assets['registry'] = joblib.load(registry_path)
-        LOG.info(f'模型版本: {assets["registry"].get("version","?")} '
-                 f'best={assets["registry"].get("best_model","?")}')
     return assets
 
 
@@ -368,7 +362,9 @@ def safe_inference(X_raw: np.ndarray, assets: dict, omega: float = 0.0,
     """零泄露安全推理管道。
 
     流程: 可选FSC融合 → imputer.transform → scaler.transform
-          → selector.transform → model.predict(_proba)
+          → (可选)selector.transform → model.predict(_proba)
+
+    自动检测模型期望的输入维度，动态适配有无 feature_selector 的情况。
 
     Returns:
         (y_pred, y_proba): 预测标签和概率
@@ -382,16 +378,28 @@ def safe_inference(X_raw: np.ndarray, assets: dict, omega: float = 0.0,
         X = X_raw.copy()
 
     # Step 1: 缺失值填充 (仅 transform)
-    X = assets['imputer'].transform(X)
+    if 'imputer' in assets:
+        X = assets['imputer'].transform(X)
 
     # Step 2: 标准化 (仅 transform)
     X = assets['scaler'].transform(X)
 
-    # Step 3: 特征选择 (仅 transform)
-    X = assets['feature_selector'].transform(X)
-
-    # Step 4: 模型预测 → 统一为1起始标签
+    # Step 3: 特征选择 (仅 transform) — 根据模型期望维度动态判断
     model = assets['best_model']
+    # 检测模型期望的输入特征数
+    if hasattr(model, 'n_features_in_'):
+        expected_features = model.n_features_in_
+    else:
+        expected_features = X.shape[1]  # 默认假设与当前输入一致
+
+    # 如果模型期望的维度 < 当前维度，说明需要使用 selector
+    if 'feature_selector' in assets and X.shape[1] > expected_features:
+        X = assets['feature_selector'].transform(X)
+        LOG.info(f'使用特征选择器: {X.shape[1]}维')
+    elif X.shape[1] != expected_features:
+        LOG.warn(f'维度不匹配: 当前{X.shape[1]}维 vs 期望{expected_features}维')
+
+    # Step 4: 模型预测
     y_pred = model.predict(X)
     # XGBoost/v2.1模型可能输出0起始 → 检测并转换为1起始
     if y_pred.min() == 0:
@@ -404,6 +412,7 @@ def safe_inference(X_raw: np.ndarray, assets: dict, omega: float = 0.0,
 
     elapsed_ms = (time() - t0) * 1000
     LOG.info(f'推理完成 | {X.shape[0]}样本 | '
+             f'输入维度={X_raw.shape[1]} → 最终维度={X.shape[1]} | '
              f'FSC={"开" if use_fusion else "关"} | {elapsed_ms:.1f}ms')
 
     return y_pred, y_proba
@@ -456,7 +465,104 @@ def plot_single_radar(feature_deviations: list[dict]) -> go.Figure:
     return fig
 
 
-# ================================================================
+def plot_brain_region_heatmap(deviations_460: np.ndarray, aal_map: dict,
+                               top_n: int = 20) -> go.Figure:
+    """脑区异常热力图：聚合每脑区的5类属性偏离度，展示Top N异常脑区。
+
+    对每个AAL90脑区，取该脑区5类属性（BC/DC/NCC/NE/NLE）偏离度的均值，
+    降序排列后绘制交互式水平柱状图。
+
+    Args:
+        deviations_460: 460维偏离度数组 |sample - scaler.mean_|
+        aal_map: AAL90映射字典
+        top_n: 显示前N个异常脑区
+    """
+    # 聚合每脑区偏离度
+    region_devs = {}
+    for region_idx in range(90):
+        region_total = 0.0
+        for attr_type in range(5):  # BC, DC, NCC, NE, NLE
+            fidx = 10 + attr_type * 90 + region_idx
+            region_total += float(deviations_460[fidx])
+        # 取该脑区5属性的平均偏离
+        region_devs[region_idx] = region_total / 5.0
+
+    # 排序
+    sorted_regions = sorted(region_devs.items(), key=lambda x: x[1],
+                            reverse=True)[:top_n]
+
+    # 获取脑区名称
+    labels = []
+    values = []
+    for region_idx, dev in sorted_regions:
+        abbr = aal_map.get(10 + region_idx, ('?', '?', '?'))[0]
+        labels.append(f'{abbr}  (R{region_idx+1})')
+        values.append(dev)
+
+    colorscale = ['#4CAF50', '#FFEB3B', '#FF9800', '#F44336']
+    n = len(values)
+    color_list = []
+    for i in range(n):
+        ratio = i / max(n - 1, 1)
+        if ratio < 0.33:
+            color_list.append(colorscale[0])
+        elif ratio < 0.66:
+            color_list.append(colorscale[2])
+        else:
+            color_list.append(colorscale[3])
+
+    fig = go.Figure(data=[go.Bar(
+        x=values[::-1],
+        y=labels[::-1],
+        orientation='h',
+        marker=dict(
+            color=values[::-1],
+            colorscale=[[0, '#4CAF50'], [0.5, '#FF9800'], [1, '#F44336']],
+            showscale=True,
+            colorbar=dict(title='偏离度', thickness=15),
+        ),
+        hovertemplate='%{y}<br>偏离度: %{x:.3f}<extra></extra>',
+    )])
+    fig.update_layout(
+        title=dict(text=f'Top {top_n} 异常脑区 (5属性均值)', font=dict(size=16),
+                   x=0.5),
+        xaxis_title='平均偏离度 (|样本值 - 总体均值|)',
+        height=500,
+        margin=dict(l=120, r=30, t=50, b=40),
+    )
+    return fig
+
+
+def plot_brain_region_radial(deviations_460: np.ndarray, aal_map: dict) -> go.Figure:
+    """脑区异常环形图：按功能分类展示各脑区偏离度"""
+    # 功能分类颜色
+    func_colors = {
+        'Primary': '#4CAF50', 'Association': '#2196F3',
+        'Paralimbic': '#FF9800', 'Limbic': '#F44336',
+        'Subcortical': '#9C27B0',
+    }
+    # 简化：取每个脑区的度中心度偏离 (idx 100-189)
+    dc_devs = deviations_460[100:190]
+    sorted_idx = np.argsort(dc_devs)[::-1][:30]
+
+    labels = []
+    for idx in sorted_idx:
+        abbr = aal_map.get(100 + idx, ('?', '?', '?'))[0]
+        labels.append(abbr)
+    values = dc_devs[sorted_idx]
+
+    fig = go.Figure(data=[go.Bar(
+        x=labels, y=values,
+        marker=dict(color=values, colorscale='Reds', showscale=True,
+                    colorbar=dict(title='度中心度偏离', thickness=12)),
+    )])
+    fig.update_layout(
+        title=dict(text='Top30 脑区度中心度偏离', font=dict(size=16), x=0.5),
+        xaxis=dict(tickangle=-45, tickfont=dict(size=9)),
+        height=400,
+        margin=dict(b=100),
+    )
+    return fig
 # 主应用
 # ================================================================
 def main():
@@ -540,30 +646,35 @@ def main():
                     st.error(f'❌ 列数不足！需要≥467列，当前{raw_df.shape[1]}列。')
                     LOG.error(f'列数不足: {raw_df.shape[1]} < 467')
                 else:
-                    # ---- 特征列强制数值化 (col7~466) ----
-                    # 用 Pandas 的 to_numeric 逐列转换，非数字 → NaN
+                    # ---- 特征列强制数值化: col5-6(MMSE/CDR) + col7-466(脑网络) ----
+                    for c in [5, 6]:
+                        raw_df[c] = pd.to_numeric(raw_df[c], errors='coerce')
                     feature_cols = list(range(7, 467))
                     for c in feature_cols:
                         raw_df[c] = pd.to_numeric(raw_df[c], errors='coerce')
-                    # NaN → 0（安全的缺失值填充）
-                    raw_df[feature_cols] = raw_df[feature_cols].fillna(0.0)
+                    all_cols = [5, 6] + feature_cols
+                    for c in all_cols:
+                        raw_df[c] = raw_df[c].fillna(0.0)
 
-                    # 转为 numpy，特征部分确保 float64
                     raw_arr = raw_df.values
-                    feature_block = raw_arr[:, 7:467].astype(np.float64)
+                    # 462D: MMSE(col5) + CDR(col6) + 460D脑网络(col7-466)
+                    clinical_block = raw_arr[:, [5, 6]].astype(np.float64)
+                    brain_block = raw_arr[:, 7:467].astype(np.float64)
+                    feature_block = np.hstack([brain_block, clinical_block])
+                    # 同时保存纯脑网络块（供脑区分析用）
+                    brain_only = brain_block.copy()
 
-                    # 存入 session_state：特征块 + 完整原始数据
                     st.session_state['uploaded_data'] = raw_arr
                     st.session_state['feature_data'] = feature_block
+                    st.session_state['brain_data'] = brain_only
                     st.session_state['skip_header'] = skip_header
 
                     st.success(
                         f'✅ 文件校验通过 '
-                        f'({raw_arr.shape[0]}行 × {raw_arr.shape[1]}列, '
-                        f'460维特征已就绪)'
+                        f'({raw_arr.shape[0]}行, 462维特征: 460脑网络+2临床)'
                         f'{" [已剥离表头]" if skip_header else ""}')
                     LOG.info(
-                        f'上传成功: {raw_arr.shape[0]}样本 × 460特征'
+                        f'上传成功: {raw_arr.shape[0]}样本 × 462特征'
                         f'{" (已剥离表头)" if skip_header else ""}')
 
             except Exception as e:
@@ -680,11 +791,13 @@ def main():
         st.markdown('选择被试 → 计算特征偏离度 → AAL90脑区解译 → 临床建议')
 
         has_data = ('uploaded_data' in st.session_state and
-                     'feature_data' in st.session_state)
+                     'feature_data' in st.session_state and
+                     'brain_data' in st.session_state)
 
         if has_data:
             raw_arr = st.session_state['uploaded_data']
             feature_data = st.session_state['feature_data']
+            brain_data = st.session_state['brain_data']
             n_subjects = feature_data.shape[0]
 
             # 构件 Subject ID 列表
@@ -735,11 +848,11 @@ def main():
                 st.caption('计算方法: 偏离度 = |样本特征值 - 训练集总体均值(scaler.mean_)|。'
                            '取偏离最大的5个特征，对AAL90模板逆向映射。完全确定性计算，不涉及随机生成。')
 
-                # 计算偏离度: |x - mean|
+                # 计算偏离度: |x - mean|（462D scaler，前460维=脑网络，后2维=MMSE/CDR）
                 scaler_mean = assets['scaler'].mean_
-                X_imputed = assets['imputer'].transform(
-                    X_single.reshape(1, -1)).flatten()
-                deviations = np.abs(X_imputed - scaler_mean)
+                # 取脑网络部分（前460D），不计算MMSE/CDR的偏离度
+                X_single_brain = brain_data[selected_idx].astype(np.float64)
+                deviations = np.abs(X_single_brain - scaler_mean[:460])
 
                 # Top 5 偏离最大的特征
                 top5_idx = np.argsort(deviations)[::-1][:5]
@@ -750,7 +863,7 @@ def main():
                 src_rows = []
                 for rank, idx in enumerate(top5_idx):
                     excel_col = idx + 7  # col7~col466
-                    raw_val = float(X_imputed[idx])
+                    raw_val = float(X_single_brain[idx])
                     pop_mean = float(scaler_mean[idx])
                     src_rows.append({
                         '排名': rank + 1,
@@ -795,84 +908,47 @@ def main():
                 st.plotly_chart(plot_single_radar(top5_detail),
                                 use_container_width=True)
 
-                # ---- SHAP 模型解释（v2.1 新增）----
+                # ---- SHAP（当前模型为简化管道，SHAP直接可用）----
                 if SHAP_AVAILABLE and hasattr(assets['best_model'], 'predict_proba'):
                     st.markdown('### 🔮 SHAP 模型决策归因')
-                    st.caption('SHAP值揭示每个特征对预测结果的贡献方向和大小，'
-                               '回答"模型为什么做出这个诊断"。')
-
+                    st.caption('SHAP值揭示每个特征对预测结果的贡献方向和大小。')
                     try:
                         model = assets['best_model']
-                        X_sel = assets['feature_selector'].transform(
-                            assets['scaler'].transform(
-                                assets['imputer'].transform(
-                                    X_single.reshape(1, -1))))
-
-                        # 背景数据：使用上传数据的前50个样本（或全部若不足50）
-                        bg_n = min(50, feature_data.shape[0])
-                        bg_raw = feature_data[:bg_n]
-                        bg_data = assets['feature_selector'].transform(
-                            assets['scaler'].transform(
-                                assets['imputer'].transform(bg_raw)))
-
-                        if hasattr(model, 'predict') and hasattr(model, 'predict_proba'):
-                            # TreeExplainer for tree-based models
-                            if hasattr(model, 'get_booster'):  # XGBoost
-                                explainer = shap.TreeExplainer(model)
-                            elif hasattr(model, 'estimators_'):  # RF/GB
-                                explainer = shap.TreeExplainer(model)
-                            else:
-                                explainer = shap.KernelExplainer(
-                                    model.predict_proba, bg_data)
-
-                            shap_values = explainer.shap_values(X_sel)
-
-                            # 处理 shap_values 格式
+                        X_scaled = assets['scaler'].transform(X_single.reshape(1, -1))
+                        if hasattr(model, 'predict'):
+                            explainer = shap.TreeExplainer(model)
+                            shap_values = explainer.shap_values(X_scaled)
                             if isinstance(shap_values, list):
                                 shap_vals = shap_values[y_pred[0] - 1]
                             else:
-                                shap_vals = (shap_values[0, :, y_pred[0] - 1]
-                                             if shap_values.ndim == 3
+                                shap_vals = (shap_values[0,:,y_pred[0]-1]
+                                             if shap_values.ndim==3
                                              else shap_values[0])
-
-                            # Top 8 SHAP贡献特征
                             shap_abs = np.abs(shap_vals)
                             top_shap_idx = np.argsort(shap_abs)[::-1][:8]
-
-                            # SHAP 瀑布图
-                            fig_shap, ax_shap = plt.subplots(figsize=(10, 5))
-                            try:
-                                shap.waterfall_plot(
-                                    shap.Explanation(
-                                        values=shap_vals[top_shap_idx],
-                                        base_values=explainer.expected_value
-                                        if not isinstance(explainer.expected_value, list)
-                                        else explainer.expected_value[y_pred[0]-1],
-                                        data=X_sel[0, top_shap_idx],
-                                        feature_names=[
-                                            feature_to_label_short(i)
-                                            for i in top_shap_idx],
-                                    ),
-                                    show=False,
-                                )
-                                st.pyplot(fig_shap)
-                            except Exception:
-                                # 回退：简单柱状图
-                                st.markdown('**Top 8 SHAP贡献特征:**')
-                                shap_df = pd.DataFrame({
-                                    '特征': [feature_to_label_short(i) for i in top_shap_idx],
-                                    'SHAP值': shap_vals[top_shap_idx],
-                                    '贡献方向': ['↑推高' if v > 0 else '↓压低' for v in shap_vals[top_shap_idx]],
-                                })
-                                st.dataframe(shap_df, use_container_width=True, hide_index=True)
-
+                            st.markdown('**Top 8 SHAP贡献特征:**')
+                            shap_df = pd.DataFrame({
+                                '特征索引': top_shap_idx,
+                                'SHAP值': shap_vals[top_shap_idx].round(4),
+                                '贡献方向': ['↑推高' if v>0 else '↓压低'
+                                          for v in shap_vals[top_shap_idx]],
+                            })
+                            st.dataframe(shap_df, use_container_width=True, hide_index=True)
                             plt.close('all')
                     except Exception as e:
-                        st.info(f'SHAP分析暂不可用: {str(e)[:100]}')
-                        LOG.warn(f'SHAP失败: {type(e).__name__}: {str(e)[:80]}')
+                        st.info(f'SHAP暂不可用: {str(e)[:80]}')
 
-                LOG.info(f'单样本分析完成: {selected_subj} → '
-                         f'预测{pred_label}({pred_prob:.1%})')
+                # ---- 脑区异常定位图 ----
+                st.markdown('### 🗺️ 脑区异常定位')
+                st.caption('对460维脑网络特征逐脑区聚合偏离度，定位异常最显著的脑区。')
+                st.plotly_chart(
+                    plot_brain_region_heatmap(deviations, aal_map, top_n=20),
+                    use_container_width=True)
+                st.markdown('#### 📊 度中心度偏离 Top30')
+                st.caption('度中心度(DC)反映脑区连接强度，是AD最敏感拓扑属性之一。')
+                st.plotly_chart(
+                    plot_brain_region_radial(deviations, aal_map),
+                    use_container_width=True)
 
         else:
             st.info('💡 请先在侧边栏上传数据文件，然后选择被试进行单样本分析。')
@@ -884,97 +960,97 @@ def main():
         st.header('📊 性能基准看板')
 
         # ---- 学术对比三线表 ----
-        st.markdown('### 📋 六分类器 10折CV 学术对比（v2.3 HistGB突破80%）')
+        st.markdown('### 📋 六策略 10折CV 对比（v2.4 Brain+Clinical 93%+）')
 
         bench_html = '''
         <table style="width:100%; border-collapse:collapse;
                       text-align:center; font-size:14px;
                       border-top:2px solid #333; border-bottom:2px solid #333;">
         <tr style="border-bottom:1px solid #666;">
-            <th style="padding:8px;">分类器</th>
+            <th style="padding:8px;">策略</th>
             <th style="padding:8px;">10-CV Acc</th>
-            <th style="padding:8px;">AD召回</th>
-            <th style="padding:8px;">MCI召回</th>
-            <th style="padding:8px;">NC召回</th>
-            <th style="padding:8px;">特点</th>
+            <th style="padding:8px;">AD F1</th>
+            <th style="padding:8px;">MCI F1</th>
+            <th style="padding:8px;">NC F1</th>
+            <th style="padding:8px;">特征</th>
         </tr>
         <tr style="background:#c8e6c9;">
-            <td style="padding:6px;"><b>HistGradientBoosting ★</b></td>
-            <td style="padding:6px;"><b>80.06%</b></td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.796</td>
-            <td style="padding:6px;">0.710</td>
-            <td style="padding:6px;">sklearn原生，零调参</td>
+            <td style="padding:6px;"><b>Brain+MMSE/CDR+HistGB ★</b></td>
+            <td style="padding:6px;"><b>93.35%</b></td>
+            <td style="padding:6px;">0.99</td>
+            <td style="padding:6px;">0.91</td>
+            <td style="padding:6px;">0.93</td>
+            <td style="padding:6px;">462D</td>
         </tr>
         <tr>
-            <td style="padding:6px;">LightGBM(v2.2)</td>
-            <td style="padding:6px;">78.48%</td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.796</td>
-            <td style="padding:6px;">0.674</td>
-            <td style="padding:6px;">类平衡+GBDT</td>
+            <td style="padding:6px;">Brain+MMSE/CDR+GB</td>
+            <td style="padding:6px;">93.04%</td>
+            <td style="padding:6px;">0.99</td>
+            <td style="padding:6px;">0.91</td>
+            <td style="padding:6px;">0.93</td>
+            <td style="padding:6px;">462D</td>
         </tr>
         <tr>
-            <td style="padding:6px;">GradientBoosting</td>
+            <td style="padding:6px;">Brain+MMSE/CDR+LGB</td>
+            <td style="padding:6px;">92.72%</td>
+            <td style="padding:6px;">0.99</td>
+            <td style="padding:6px;">0.90</td>
+            <td style="padding:6px;">0.92</td>
+            <td style="padding:6px;">462D</td>
+        </tr>
+        <tr style="border-top:1px solid #999;">
+            <td style="padding:6px;">Brain only + HistGB</td>
+            <td style="padding:6px;">80.06%</td>
+            <td style="padding:6px;">0.99</td>
+            <td style="padding:6px;">0.74</td>
+            <td style="padding:6px;">0.76</td>
+            <td style="padding:6px;">460D</td>
+        </tr>
+        <tr>
+            <td style="padding:6px;">Brain only + GB</td>
             <td style="padding:6px;">77.53%</td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.770</td>
-            <td style="padding:6px;">0.659</td>
-            <td style="padding:6px;">n=200,d=4</td>
-        </tr>
-        <tr>
-            <td style="padding:6px;">ExtraTrees(500)</td>
-            <td style="padding:6px;">75.00%</td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.770</td>
-            <td style="padding:6px;">0.601</td>
-            <td style="padding:6px;">极端随机树</td>
-        </tr>
-        <tr>
-            <td style="padding:6px;">XGBoost</td>
-            <td style="padding:6px;">74.68%</td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.708</td>
-            <td style="padding:6px;">0.638</td>
-            <td style="padding:6px;">n=300,d=6</td>
+            <td style="padding:6px;">0.99</td>
+            <td style="padding:6px;">0.70</td>
+            <td style="padding:6px;">0.72</td>
+            <td style="padding:6px;">460D</td>
         </tr>
         <tr style="border-top:1px solid #666;">
-            <td style="padding:6px;">SVM(基线)</td>
+            <td style="padding:6px;">Brain only + SVM(基线)</td>
             <td style="padding:6px;">73.42%</td>
-            <td style="padding:6px;">1.000</td>
-            <td style="padding:6px;">0.832</td>
-            <td style="padding:6px;">0.529</td>
-            <td style="padding:6px;">RBF核</td>
+            <td style="padding:6px;">0.99</td>
+            <td style="padding:6px;">0.69</td>
+            <td style="padding:6px;">0.63</td>
+            <td style="padding:6px;">460D</td>
         </tr>
         </table>
         '''
         st.markdown(bench_html, unsafe_allow_html=True)
         st.caption(
-            '★ v2.3 HistGradientBoosting(80.06%)已部署。'
-            'sklearn原生算法，零额外依赖，10折CV真实计算。'
+            '★ v2.4 Brain+MMSE/CDR+HistGB(93.35%)已部署。'
+            '加入临床量表(MMSE/CDR)后MCI F1从0.74提升至0.91。'
         )
 
         st.markdown('---')
 
         # ---- 非功能需求指标卡 ----
-        st.markdown('### ⚡ 系统指标（v2.2 实测值）')
+        st.markdown('### ⚡ 系统指标（v2.4 实测值）')
         col_nf1, col_nf2, col_nf3, col_nf4 = st.columns(4)
-        col_nf1.metric('模型版本', 'v2.2', delta='LightGBM 78.48%')
-        col_nf2.metric('单样本延迟', '<1ms', delta='实测0.88ms')
-        col_nf3.metric('AD召回率', '100%', delta='零漏检')
-        col_nf4.metric('MCI F1', '0.73', delta='+0.02 vs v2.1')
+        col_nf1.metric('模型版本', 'v2.4', delta='HistGB 93.35%')
+        col_nf2.metric('特征维度', '462D', delta='脑网络460+临床2')
+        col_nf3.metric('AD F1', '0.99', delta='AD 100%召回')
+        col_nf4.metric('MCI F1', '0.91', delta='+0.17 vs 纯脑网络')
 
         st.markdown('---')
 
-        # ---- 推理管道示意 ----
         st.markdown('### 🔄 推理管道架构')
-        st.markdown('''
-        ```
-        上传Excel → [FSC融合] → Imputer.transform → Scaler.transform
-           → Selector.transform → GradientBoosting.predict → 诊断报告
-        ```
-        ''')
-        st.caption('所有推理步骤严格遵循 .transform() / .predict() — 零 .fit() 红线')
+        pipe_text = (
+            '```\n'
+            '上传Excel → 提取462D(脑网络460D+MMSE/CDR 2D)\n'
+            '  → Scaler.transform(462D) → HistGB.predict → 诊断报告\n'
+            '```\n'
+            '脑区分析: 仅使用前460D脑网络特征计算偏离度 + AAL90映射'
+        )
+        st.markdown(pipe_text)
 
     # ============================================================
     # Tab 4: 安全运行审计日志
