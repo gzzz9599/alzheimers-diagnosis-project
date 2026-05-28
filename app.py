@@ -508,16 +508,22 @@ def load_aal90_coordinates():
 def plot_brain_3d_interactive(deviations_460: np.ndarray, 
                                aal_map: dict,
                                coordinates: dict,
+                               network_map: dict,
                                top_n: int = 20,
-                               show_all: bool = False) -> go.Figure:
+                               show_all: bool = False,
+                               deviation_threshold: float = 0.0,
+                               camera_view: str = 'default') -> go.Figure:
     """3D 交互式脑图：用颜色和大小编码脑区异常程度。
     
     Args:
         deviations_460: 460维偏离度数组 |sample - scaler.mean_|
         aal_map: AAL90映射字典
         coordinates: {脑区缩写: (x, y, z)} 坐标字典
+        network_map: {脑区缩写: (网络名称, 颜色)} 映射字典
         top_n: 默认显示的Top N异常脑区数量
         show_all: 是否显示全部90个脑区
+        deviation_threshold: 偏离度阈值，低于该值的脑区不显示
+        camera_view: 预设视角 ('default', 'top', 'side', 'front')
     
     Returns:
         Plotly Figure 对象
@@ -597,6 +603,34 @@ def plot_brain_3d_interactive(deviations_460: np.ndarray,
         margin=dict(l=0, r=0, b=0, t=50),
         legend=dict(font=dict(size=11)),
     )
+    
+    # Step 6: 功能网络着色
+    for abbr, (network_name, color) in network_map.items():
+        if abbr in coordinates:
+            x, y, z = coordinates[abbr]
+            dev = region_devs.get(abbr, 0.0)
+            if dev >= deviation_threshold:
+                fig.add_trace(go.Scatter3d(
+                    x=[x], y=[y], z=[z],
+                    mode='markers',
+                    marker=dict(
+                        size=8 + dev * 0.3,
+                        color=color,
+                        opacity=0.85,
+                        line=dict(color='white', width=0.5),
+                    ),
+                    text=[f"{abbr}<br>网络: {network_name}<br>偏离度: {dev:.2f}"],
+                    hovertemplate='%{text}<extra></extra>',
+                    name=network_name,
+                ))
+    
+    # Step 7: 视角切换
+    if camera_view == 'top':
+        fig.update_layout(scene_camera=dict(eye=dict(x=0, y=0, z=1.5)))
+    elif camera_view == 'side':
+        fig.update_layout(scene_camera=dict(eye=dict(x=1.5, y=0, z=0)))
+    elif camera_view == 'front':
+        fig.update_layout(scene_camera=dict(eye=dict(x=0, y=1.5, z=0)))
     
     return fig
 
@@ -810,6 +844,112 @@ def plot_brain_region_radial(deviations_460: np.ndarray, aal_map: dict) -> go.Fi
         margin=dict(b=100),
     )
     return fig
+
+
+# ================================================================
+# 7. 3D 脑图导出函数
+# ================================================================
+def export_3d_brain_to_html(fig: go.Figure, filename: str) -> str:
+    """将 Plotly 3D 脑图导出为 HTML 文件"""
+    html = fig.to_html(full_html=False)
+    with open(filename, 'w') as f:
+        f.write(html)
+    return filename
+
+
+# ================================================================
+# 8. 功能网络分类映射
+# ================================================================
+@st.cache_data
+def get_brain_network_classification() -> dict:
+    """加载 AAL90 脑区 ↔ 功能网络分类映射表。
+
+    返回:
+      mapping: dict {脑区缩写: (网络名称, 颜色)}
+    """
+    network_map = {
+        'PreCG.L': ('Motor', '#FF9800'),
+        'PreCG.R': ('Motor', '#FF9800'),
+        'SFG.L': ('DAN', '#4CAF50'),
+        'SFG.R': ('DAN', '#4CAF50'),
+        'SFGmed.L': ('DAN', '#4CAF50'),
+        'SFGmed.R': ('DAN', '#4CAF50'),
+        'ORBsup.L': ('SN', '#F44336'),
+        'ORBsup.R': ('SN', '#F44336'),
+        'MFG.L': ('DAN', '#4CAF50'),
+        'MFG.R': ('DAN', '#4CAF50'),
+        'ORBmid.L': ('SN', '#F44336'),
+        'ORBmid.R': ('SN', '#F44336'),
+        'IFGoper.L': ('DAN', '#4CAF50'),
+        'IFGoper.R': ('DAN', '#4CAF50'),
+        'IFGtriang.L': ('DAN', '#4CAF50'),
+        'IFGtriang.R': ('DAN', '#4CAF50'),
+        'ORBinf.L': ('SN', '#F44336'),
+        'ORBinf.R': ('SN', '#F44336'),
+        'ROL.L': ('Motor', '#FF9800'),
+        'ROL.R': ('Motor', '#FF9800'),
+        'SMA.L': ('Motor', '#FF9800'),
+        'SMA.R': ('Motor', '#FF9800'),
+        'OLF.L': ('Motor', '#FF9800'),
+        'OLF.R': ('Motor', '#FF9800'),
+        'ACG.L': ('SN', '#F44336'),
+        'ACG.R': ('SN', '#F44336'),
+        'DCG.L': ('SN', '#F44336'),
+        'DCG.R': ('SN', '#F44336'),
+        'PCG.L': ('SN', '#F44336'),
+        'PCG.R': ('SN', '#F44336'),
+        'CUN.L': ('Visual', '#9C27B0'),
+        'CUN.R': ('Visual', '#9C27B0'),
+        'LING.L': ('Visual', '#9C27B0'),
+        'LING.R': ('Visual', '#9C27B0'),
+        'CAL.L': ('Visual', '#9C27B0'),
+        'CAL.R': ('Visual', '#9C27B0'),
+        'SPG.L': ('DAN', '#4CAF50'),
+        'SPG.R': ('DAN', '#4CAF50'),
+        'IPL.L': ('DAN', '#4CAF50'),
+        'IPL.R': ('DAN', '#4CAF50'),
+        'Supramarginal.L': ('DAN', '#4CAF50'),
+        'Supramarginal.R': ('DAN', '#4CAF50'),
+        'ANG.L': ('DAN', '#4CAF50'),
+        'ANG.R': ('DAN', '#4CAF50'),
+        'STG.L': ('Auditory', '#00BCD4'),
+        'STG.R': ('Auditory', '#00BCD4'),
+        'TPOsup.L': ('SN', '#F44336'),
+        'TPOsup.R': ('SN', '#F44336'),
+        'HES.L': ('Auditory', '#00BCD4'),
+        'HES.R': ('Auditory', '#00BCD4'),
+        'MTG.L': ('Auditory', '#00BCD4'),
+        'MTG.R': ('Auditory', '#00BCD4'),
+        'TPOmid.L': ('SN', '#F44336'),
+        'TPOmid.R': ('SN', '#F44336'),
+        'ITG.L': ('Auditory', '#00BCD4'),
+        'ITG.R': ('Auditory', '#00BCD4'),
+        'TPOinf.L': ('SN', '#F44336'),
+        'TPOinf.R': ('SN', '#F44336'),
+        'FFG.L': ('Visual', '#9C27B0'),
+        'FFG.R': ('Visual', '#9C27B0'),
+        'HIP.L': ('Limbic', '#F44336'),
+        'HIP.R': ('Limbic', '#F44336'),
+        'PHG.L': ('Limbic', '#F44336'),
+        'PHG.R': ('Limbic', '#F44336'),
+        'AMY.L': ('Limbic', '#F44336'),
+        'AMY.R': ('Limbic', '#F44336'),
+        'INS.L': ('SN', '#F44336'),
+        'INS.R': ('SN', '#F44336'),
+        'PCUN.L': ('DMN', '#2196F3'),
+        'PCUN.R': ('DMN', '#2196F3'),
+        'PAL.L': ('Subcortical', '#9E9E9E'),
+        'PAL.R': ('Subcortical', '#9E9E9E'),
+        'PUT.L': ('Subcortical', '#9E9E9E'),
+        'PUT.R': ('Subcortical', '#9E9E9E'),
+        'CAU.L': ('Subcortical', '#9E9E9E'),
+        'CAU.R': ('Subcortical', '#9E9E9E'),
+        'THA.L': ('Subcortical', '#9E9E9E'),
+        'THA.R': ('Subcortical', '#9E9E9E'),
+    }
+    return network_map
+
+
 # 主应用
 # ================================================================
 def main():
@@ -1191,36 +1331,142 @@ def main():
                 st.plotly_chart(
                     plot_brain_region_heatmap(deviations, aal_map, top_n=20),
                     use_container_width=True)
-
-                # ---- ✨ 新增：3D 脑图可视化 ----
-                st.markdown('---')
-                st.markdown('### 🧠 3D 脑区空间分布')
                 
-                # 加载坐标数据
+                # ---- ✨ 增强版 3D 脑图可视化（功能网络分区着色） ----
+                st.markdown('---')
+                st.markdown('### 🧠 3D 脑区功能网络空间分布')
+                st.caption('💡 **颜色说明**: 按功能网络分区着色，悬停查看脑区名称、网络归属和偏离度')
+                
+                # 加载功能网络分类映射
+                network_map = get_brain_network_classification()
                 coordinates = load_aal90_coordinates()
                 
-                # 过滤控制
-                col_3d1, col_3d2 = st.columns([1, 3])
-                with col_3d1:
-                    show_all_3d = st.checkbox('显示全部90脑区', value=False,
-                                             help='默认仅显示Top 20异常脑区，勾选后查看全部')
-                with col_3d2:
+                # 使用 session_state 持久化 3D 脑图控件状态
+                if 'brain3d_display_mode' not in st.session_state:
+                    st.session_state.brain3d_display_mode = 'Top N 异常脑区'
+                if 'brain3d_top_n' not in st.session_state:
+                    st.session_state.brain3d_top_n = 20
+                if 'brain3d_threshold' not in st.session_state:
+                    st.session_state.brain3d_threshold = 0.0
+                if 'brain3d_camera_view' not in st.session_state:
+                    st.session_state.brain3d_camera_view = 'default'
+                
+                # 控制面板：4列布局
+                st.markdown('#### 🎛️ 交互控制面板')
+                col_ctrl1, col_ctrl2, col_ctrl3, col_ctrl4 = st.columns(4)
+                
+                with col_ctrl1:
+                    # 显示模式选择
+                    display_mode = st.radio(
+                        '显示模式',
+                        options=['Top N 异常脑区', '全部90脑区'],
+                        index=0 if st.session_state.brain3d_display_mode == 'Top N 异常脑区' else 1,
+                        horizontal=True,
+                        key='brain3d_display_mode_radio'
+                    )
+                    st.session_state.brain3d_display_mode = display_mode
+                    show_all_3d = (display_mode == '全部90脑区')
+                
+                with col_ctrl2:
+                    # Top N 滑块（仅在Top N模式下显示）
                     if not show_all_3d:
-                        top_n_3d = st.slider('显示 Top N 异常脑区', 
-                                            min_value=5, max_value=40, value=20, step=5,
-                                            help='仅显示偏离度最高的N个脑区')
+                        top_n_3d = st.slider(
+                            '显示 Top N',
+                            min_value=5, max_value=40, 
+                            value=st.session_state.brain3d_top_n, 
+                            step=5,
+                            help='仅显示偏离度最高的N个脑区',
+                            key='brain3d_top_n_slider'
+                        )
+                        st.session_state.brain3d_top_n = top_n_3d
                     else:
                         top_n_3d = 90
                 
-                st.caption('💡 **交互提示**：鼠标左键拖动旋转视角 | 滚轮缩放 | 悬停查看脑区名称和偏离度')
-                st.caption('🎨 **颜色说明**：🔴 红色=高偏离度（显著异常）| 🟡 黄色=中等 | 🟢 绿色=接近正常')
+                with col_ctrl3:
+                    # 偏离度阈值过滤
+                    deviation_threshold = st.slider(
+                        '偏离度阈值',
+                        min_value=0.0, max_value=2.0, 
+                        value=st.session_state.brain3d_threshold, 
+                        step=0.1,
+                        help='低于此阈值的脑区将不显示',
+                        key='brain3d_threshold_slider'
+                    )
+                    st.session_state.brain3d_threshold = deviation_threshold
                 
+                with col_ctrl4:
+                    # 视角切换按钮
+                    camera_view = st.selectbox(
+                        '预设视角',
+                        options=['default', 'top', 'side', 'front'],
+                        index=['default', 'top', 'side', 'front'].index(st.session_state.brain3d_camera_view),
+                        format_func=lambda x: {
+                            'default': '🔄 默认斜45°',
+                            'top': '⬆️ 俯视图',
+                            'side': '➡️ 侧视图',
+                            'front': '👁️ 前视图'
+                        }[x],
+                        help='切换不同的观察视角',
+                        key='brain3d_camera_select'
+                    )
+                    st.session_state.brain3d_camera_view = camera_view
+                
+                # 网络图例说明
+                st.markdown('#### 🎨 功能网络图例')
+                legend_cols = st.columns(7)
+                network_legend = [
+                    ('DMN', '默认模式网络', '#2196F3', 'PCUN, PCG, ANG, HIP'),
+                    ('SN', '突显网络', '#F44336', 'INS, AMY, ACG'),
+                    ('DAN', '背侧注意网络', '#4CAF50', 'SPG, IPL, MFG'),
+                    ('Visual', '视觉网络', '#9C27B0', 'CUN, CAL, FFG'),
+                    ('Motor', '运动网络', '#FF9800', 'PreCG, SMA'),
+                    ('Auditory', '听觉网络', '#00BCD4', 'STG, HES'),
+                    ('Subcortical', '皮层下网络', '#9E9E9E', 'THA, CAU'),
+                ]
+                for idx, (abbr, name_cn, color, examples) in enumerate(network_legend):
+                    with legend_cols[idx]:
+                        st.markdown(
+                            f'<div style="background:{color};color:white;padding:8px;'
+                            f'border-radius:5px;text-align:center;margin:2px 0;">'
+                            f'<b>{abbr}</b><br>'
+                            f'<small>{name_cn}</small><br>'
+                            f'<small style="opacity:0.8">{examples}</small>'
+                            f'</div>',
+                            unsafe_allow_html=True
+                        )
+                
+                # 渲染 3D 脑图
                 fig_3d = plot_brain_3d_interactive(
-                    deviations, aal_map, coordinates,
-                    top_n=top_n_3d, show_all=show_all_3d
+                    deviations, aal_map, coordinates, network_map,
+                    top_n=top_n_3d,
+                    show_all=show_all_3d,
+                    deviation_threshold=deviation_threshold,
+                    camera_view=camera_view
                 )
                 st.plotly_chart(fig_3d, use_container_width=True, height=600)
+                
+                # HTML 导出按钮
+                st.markdown('---')
+                col_export1, col_export2 = st.columns([1, 4])
+                with col_export1:
+                    if st.button('📥 导出 3D 视图为 HTML', use_container_width=True):
+                        try:
+                            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                            html_path = export_3d_brain_to_html(
+                                fig_3d, 
+                                filename=f'brain_3d_view_{timestamp}.html'
+                            )
+                            st.success(f'✅ 已导出: {html_path}')
+                            LOG.info(f'3D脑图导出: {html_path}')
+                        except Exception as e:
+                            st.error(f'❌ 导出失败: {e}')
+                            LOG.error(f'3D脑图导出失败: {e}')
+                
+                st.caption('💡 **交互提示**: 鼠标左键拖动旋转视角 | 滚轮缩放 | 悬停查看详细信息')
 
+                
+                st.caption('💡 **交互提示**: 鼠标左键拖动旋转视角 | 滚轮缩放 | 悬停查看详细信息')
+                
                 # ---- 度中心度偏离图 ----
                 st.markdown('#### 📊 度中心度偏离 Top30')
                 st.caption('度中心度(DC)反映脑区连接强度，是AD最敏感拓扑属性之一。')
