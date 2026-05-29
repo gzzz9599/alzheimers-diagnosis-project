@@ -434,72 +434,50 @@ def reverse_map_features(top_indices: list,
 # ================================================================
 @st.cache_data
 def load_aal90_coordinates():
-    """加载 AAL90 脑区的近似 MNI 坐标。
-    
+    """从 AAL90_region_info.xls 读取真实 MNI 坐标（col7-9）。
+
     Returns:
-        dict: {脑区缩写: (x, y, z)} 坐标字典
+        dict: {脑区缩写: (x_mm, y_mm, z_mm)}
     """
-    coordinates = {
-        # 额叶 (Frontal Lobe)
-        'PreCG.L': (-42, -12, 54), 'PreCG.R': (42, -12, 54),
-        'SFG.L': (-18, 54, 36), 'SFG.R': (18, 54, 36),
-        'SFGmed.L': (-6, 54, 30), 'SFGmed.R': (6, 54, 30),
-        'ORBsup.L': (-18, 42, -12), 'ORBsup.R': (18, 42, -12),
-        'MFG.L': (-36, 36, 30), 'MFG.R': (36, 36, 30),
-        'ORBmid.L': (-24, 48, -12), 'ORBmid.R': (24, 48, -12),
-        'IFGoper.L': (-48, 12, 18), 'IFGoper.R': (48, 12, 18),
-        'IFGtriang.L': (-42, 30, 18), 'IFGtriang.R': (42, 30, 18),
-        'ORBinf.L': (-30, 36, -12), 'ORBinf.R': (30, 36, -12),
-        'ROL.L': (-48, -6, 12), 'ROL.R': (48, -6, 12),
-        
-        # 运动辅助区
-        'SMA.L': (-6, 6, 60), 'SMA.R': (6, 6, 60),
-        'OLF.L': (-12, 30, -18), 'OLF.R': (12, 30, -18),
-        
-        # 扣带回 (Cingulate Gyrus)
-        'ACG.L': (-6, 36, 24), 'ACG.R': (6, 36, 24),
-        'DCG.L': (-6, -12, 36), 'DCG.R': (6, -12, 36),
-        'PCG.L': (-6, -36, 30), 'PCG.R': (6, -36, 30),
-        
-        # 枕叶 (Occipital Lobe)
-        'CUN.L': (-12, -78, 24), 'CUN.R': (12, -78, 24),
-        'LING.L': (-18, -66, -6), 'LING.R': (18, -66, -6),
-        'CAL.L': (-12, -72, 6), 'CAL.R': (12, -72, 6),
-        
-        # 顶叶 (Parietal Lobe)
-        'SPG.L': (-24, -60, 60), 'SPG.R': (24, -60, 60),
-        'IPL.L': (-42, -48, 42), 'IPL.R': (42, -48, 42),
-        'Supramarginal.L': (-54, -36, 30), 'Supramarginal.R': (54, -36, 30),
-        'ANG.L': (-42, -66, 36), 'ANG.R': (42, -66, 36),
-        
-        # 颞叶 (Temporal Lobe)
-        'STG.L': (-54, -30, 12), 'STG.R': (54, -30, 12),
-        'TPOsup.L': (-54, 0, -12), 'TPOsup.R': (54, 0, -12),
-        'HES.L': (-42, -18, 12), 'HES.R': (42, -18, 12),
-        'MTG.L': (-54, -36, -6), 'MTG.R': (54, -36, -6),
-        'TPOmid.L': (-54, -6, -18), 'TPOmid.R': (54, -6, -18),
-        'ITG.L': (-54, -18, -24), 'ITG.R': (54, -18, -24),
-        'TPOinf.L': (-54, 6, -24), 'TPOinf.R': (54, 6, -24),
-        'FFG.L': (-36, -42, -18), 'FFG.R': (36, -42, -18),
-        
-        # 内侧颞叶 (Medial Temporal Lobe)
-        'HIP.L': (-24, -18, -18), 'HIP.R': (24, -18, -18),
-        'PHG.L': (-24, -30, -12), 'PHG.R': (24, -30, -12),
-        'AMY.L': (-21, -6, -18), 'AMY.R': (21, -6, -18),
-        
-        # 岛叶 (Insula)
-        'INS.L': (-36, 12, 6), 'INS.R': (36, 12, 6),
-        
-        # 楔前叶/后扣带区域
-        'PCUN.L': (-12, -54, 30), 'PCUN.R': (12, -54, 30),
-        
-        # 皮层下结构 (Subcortical)
-        'PAL.L': (-21, -6, -6), 'PAL.R': (21, -6, -6),
-        'PUT.L': (-27, 6, -6), 'PUT.R': (27, 6, -6),
-        'CAU.L': (-12, 12, 6), 'CAU.R': (12, 12, 6),
-        'THA.L': (-12, -18, 6), 'THA.R': (12, -18, 6),
+    try:
+        aal_raw = pd.read_excel(AAL_FILE, engine='xlrd')
+        coords = {}
+        for i in range(1, 91):
+            abbr = str(aal_raw.iloc[i, 3]).strip()
+            x = float(aal_raw.iloc[i, 7])  # MNI X (mm)
+            y = float(aal_raw.iloc[i, 8])  # MNI Y (mm)
+            z = float(aal_raw.iloc[i, 9])  # MNI Z (mm)
+            coords[abbr] = (x, y, z)
+        return coords
+    except Exception:
+        return {}
+
+
+@st.cache_data
+def get_brain_network_classification() -> dict:
+    """从 AAL90_region_info.xls 读取功能网络分类（col11+col13）。
+
+    Returns:
+        dict: {脑区缩写: (网络名称, 颜色hex)}
+    """
+    func_color_map = {
+        'Primary': '#FF9800',      # 初级感觉运动 — 橙色
+        'Association': '#4CAF50',  # 联合皮层 — 绿色
+        'Paralimbic': '#F44336',   # 旁边缘 — 红色
+        'Limbic': '#E91E63',       # 边缘 — 粉色
+        'Subcortical': '#9E9E9E',  # 皮层下 — 灰色
     }
-    return coordinates
+    try:
+        aal_raw = pd.read_excel(AAL_FILE, engine='xlrd')
+        net_map = {}
+        for i in range(1, 91):
+            abbr = str(aal_raw.iloc[i, 3]).strip()
+            func_class = str(aal_raw.iloc[i, 11]).strip()
+            color = func_color_map.get(func_class, '#607D8B')
+            net_map[abbr] = (func_class, color)
+        return net_map
+    except Exception:
+        return {}
 
 
 # ================================================================
@@ -857,99 +835,6 @@ def export_3d_brain_to_html(fig: go.Figure, filename: str) -> str:
     return filename
 
 
-# ================================================================
-# 8. 功能网络分类映射
-# ================================================================
-@st.cache_data
-def get_brain_network_classification() -> dict:
-    """加载 AAL90 脑区 ↔ 功能网络分类映射表。
-
-    返回:
-      mapping: dict {脑区缩写: (网络名称, 颜色)}
-    """
-    network_map = {
-        'PreCG.L': ('Motor', '#FF9800'),
-        'PreCG.R': ('Motor', '#FF9800'),
-        'SFG.L': ('DAN', '#4CAF50'),
-        'SFG.R': ('DAN', '#4CAF50'),
-        'SFGmed.L': ('DAN', '#4CAF50'),
-        'SFGmed.R': ('DAN', '#4CAF50'),
-        'ORBsup.L': ('SN', '#F44336'),
-        'ORBsup.R': ('SN', '#F44336'),
-        'MFG.L': ('DAN', '#4CAF50'),
-        'MFG.R': ('DAN', '#4CAF50'),
-        'ORBmid.L': ('SN', '#F44336'),
-        'ORBmid.R': ('SN', '#F44336'),
-        'IFGoper.L': ('DAN', '#4CAF50'),
-        'IFGoper.R': ('DAN', '#4CAF50'),
-        'IFGtriang.L': ('DAN', '#4CAF50'),
-        'IFGtriang.R': ('DAN', '#4CAF50'),
-        'ORBinf.L': ('SN', '#F44336'),
-        'ORBinf.R': ('SN', '#F44336'),
-        'ROL.L': ('Motor', '#FF9800'),
-        'ROL.R': ('Motor', '#FF9800'),
-        'SMA.L': ('Motor', '#FF9800'),
-        'SMA.R': ('Motor', '#FF9800'),
-        'OLF.L': ('Motor', '#FF9800'),
-        'OLF.R': ('Motor', '#FF9800'),
-        'ACG.L': ('SN', '#F44336'),
-        'ACG.R': ('SN', '#F44336'),
-        'DCG.L': ('SN', '#F44336'),
-        'DCG.R': ('SN', '#F44336'),
-        'PCG.L': ('SN', '#F44336'),
-        'PCG.R': ('SN', '#F44336'),
-        'CUN.L': ('Visual', '#9C27B0'),
-        'CUN.R': ('Visual', '#9C27B0'),
-        'LING.L': ('Visual', '#9C27B0'),
-        'LING.R': ('Visual', '#9C27B0'),
-        'CAL.L': ('Visual', '#9C27B0'),
-        'CAL.R': ('Visual', '#9C27B0'),
-        'SPG.L': ('DAN', '#4CAF50'),
-        'SPG.R': ('DAN', '#4CAF50'),
-        'IPL.L': ('DAN', '#4CAF50'),
-        'IPL.R': ('DAN', '#4CAF50'),
-        'Supramarginal.L': ('DAN', '#4CAF50'),
-        'Supramarginal.R': ('DAN', '#4CAF50'),
-        'ANG.L': ('DAN', '#4CAF50'),
-        'ANG.R': ('DAN', '#4CAF50'),
-        'STG.L': ('Auditory', '#00BCD4'),
-        'STG.R': ('Auditory', '#00BCD4'),
-        'TPOsup.L': ('SN', '#F44336'),
-        'TPOsup.R': ('SN', '#F44336'),
-        'HES.L': ('Auditory', '#00BCD4'),
-        'HES.R': ('Auditory', '#00BCD4'),
-        'MTG.L': ('Auditory', '#00BCD4'),
-        'MTG.R': ('Auditory', '#00BCD4'),
-        'TPOmid.L': ('SN', '#F44336'),
-        'TPOmid.R': ('SN', '#F44336'),
-        'ITG.L': ('Auditory', '#00BCD4'),
-        'ITG.R': ('Auditory', '#00BCD4'),
-        'TPOinf.L': ('SN', '#F44336'),
-        'TPOinf.R': ('SN', '#F44336'),
-        'FFG.L': ('Visual', '#9C27B0'),
-        'FFG.R': ('Visual', '#9C27B0'),
-        'HIP.L': ('Limbic', '#F44336'),
-        'HIP.R': ('Limbic', '#F44336'),
-        'PHG.L': ('Limbic', '#F44336'),
-        'PHG.R': ('Limbic', '#F44336'),
-        'AMY.L': ('Limbic', '#F44336'),
-        'AMY.R': ('Limbic', '#F44336'),
-        'INS.L': ('SN', '#F44336'),
-        'INS.R': ('SN', '#F44336'),
-        'PCUN.L': ('DMN', '#2196F3'),
-        'PCUN.R': ('DMN', '#2196F3'),
-        'PAL.L': ('Subcortical', '#9E9E9E'),
-        'PAL.R': ('Subcortical', '#9E9E9E'),
-        'PUT.L': ('Subcortical', '#9E9E9E'),
-        'PUT.R': ('Subcortical', '#9E9E9E'),
-        'CAU.L': ('Subcortical', '#9E9E9E'),
-        'CAU.R': ('Subcortical', '#9E9E9E'),
-        'THA.L': ('Subcortical', '#9E9E9E'),
-        'THA.R': ('Subcortical', '#9E9E9E'),
-    }
-    return network_map
-
-
 # 主应用
 # ================================================================
 def main():
@@ -1162,7 +1047,7 @@ def main():
             # Plotly 饼图
             st.markdown('### 📊 认知退化谱系分布')
             st.plotly_chart(plot_prediction_pie(y_pred),
-                            use_container_width=True)
+                            width='stretch')
 
             LOG.info(f'批量推理完成: {len(y_pred)}样本 → 报告已生成')
 
@@ -1196,6 +1081,16 @@ def main():
 
             selected_subj = st.selectbox('选择被试 ID', subj_list)
             selected_idx = subj_list.index(selected_subj)
+
+            # ✅ 修复：将 3D 脑图控件状态初始化移到按钮外部，避免每次点击重置
+            if 'brain3d_display_mode' not in st.session_state:
+                st.session_state.brain3d_display_mode = 'Top N 异常脑区'
+            if 'brain3d_top_n' not in st.session_state:
+                st.session_state.brain3d_top_n = 20
+            if 'brain3d_threshold' not in st.session_state:
+                st.session_state.brain3d_threshold = 0.0
+            if 'brain3d_camera_view' not in st.session_state:
+                st.session_state.brain3d_camera_view = 'default'
 
             if st.button('🔍 执行单样本深度分析', type='primary'):
                 # 直接使用已预处理的 feature_data
@@ -1235,21 +1130,25 @@ def main():
                 st.caption('计算方法: 偏离度 = |样本特征值 - 训练集总体均值(scaler.mean_)|。'
                            '取偏离最大的5个特征，对AAL90模板逆向映射。完全确定性计算，不涉及随机生成。')
 
-                # 计算偏离度: |x - mean|（462D scaler，前460维=脑网络，后2维=MMSE/CDR）
+                # 计算偏离度
                 scaler_mean = assets['scaler'].mean_
-                # 取脑网络部分（前460D），不计算MMSE/CDR的偏离度
                 X_single_brain = brain_data[selected_idx].astype(np.float64)
                 deviations = np.abs(X_single_brain - scaler_mean[:460])
+
+                # ★ 存入 session_state，供下方3D控件使用
+                st.session_state['analysis_done'] = True
+                st.session_state['deviations'] = deviations
+                st.session_state['aal_map'] = aal_map
 
                 # Top 5 偏离最大的特征
                 top5_idx = np.argsort(deviations)[::-1][:5]
                 top5_dev = deviations[top5_idx]
 
-                # ---- 数据溯源表：展示原始数值来源 ----
-                st.markdown('#### 📋 偏离度计算溯源（原始数值 × Excel列对应）')
+                # ---- 数据溯源表 ----
+                st.markdown('#### 📋 偏离度计算溯源')
                 src_rows = []
                 for rank, idx in enumerate(top5_idx):
-                    excel_col = idx + 7  # col7~col466
+                    excel_col = idx + 7
                     raw_val = float(X_single_brain[idx])
                     pop_mean = float(scaler_mean[idx])
                     src_rows.append({
@@ -1262,15 +1161,14 @@ def main():
                     })
                 st.dataframe(pd.DataFrame(src_rows), use_container_width=True,
                              hide_index=True)
-                st.caption('上表每行均可追溯到 all.xlsx 的具体单元格。'
-                           '训练集均值来自 scaler.pkl 中保存的 scaler.mean_。')
+                st.caption('上表每行均可追溯到 all.xlsx 的具体单元格。')
 
                 # AAL90 映射
                 top5_detail = reverse_map_features(top5_idx, aal_map)
                 for d, dev_val in zip(top5_detail, top5_dev):
                     d['deviation'] = float(dev_val)
 
-                # 显示
+                # 临床解译
                 st.markdown('#### 🏥 临床解译')
                 for d in top5_detail:
                     with st.expander(
@@ -1281,193 +1179,113 @@ def main():
                     ):
                         st.markdown(f'''
                         **解剖定位**: {d["region_full"]}
-
                         **神经病理机制**: {d["mechanism"]}
-
                         **临床建议**: {d["suggestion"]}
-
                         特征索引: `{d["index"]}` | AAL90脑区: `{d["region_abbr"]}`
                         ''')
 
                 # 雷达图
                 st.markdown('### 📡 异常特征雷达图')
-                st.caption('注：雷达图数据完全来自上表的偏离度计算值，非随机生成。')
+                st.caption('数据来自偏离度计算，完全确定性，非随机生成。')
                 st.plotly_chart(plot_single_radar(top5_detail),
                                 use_container_width=True)
 
-                # ---- SHAP（当前模型为简化管道，SHAP直接可用）----
+                # SHAP
                 if SHAP_AVAILABLE and hasattr(assets['best_model'], 'predict_proba'):
                     st.markdown('### 🔮 SHAP 模型决策归因')
                     st.caption('SHAP值揭示每个特征对预测结果的贡献方向和大小。')
                     try:
                         model = assets['best_model']
-                        X_scaled = assets['scaler'].transform(X_single.reshape(1, -1))
+                        X_scaled = assets['scaler'].transform(
+                            X_single.reshape(1, -1))
                         if hasattr(model, 'predict'):
                             explainer = shap.TreeExplainer(model)
-                            shap_values = explainer.shap_values(X_scaled)
-                            if isinstance(shap_values, list):
-                                shap_vals = shap_values[y_pred[0] - 1]
+                            sv = explainer.shap_values(X_scaled)
+                            if isinstance(sv, list):
+                                sv_vals = sv[y_pred[0] - 1]
                             else:
-                                shap_vals = (shap_values[0,:,y_pred[0]-1]
-                                             if shap_values.ndim==3
-                                             else shap_values[0])
-                            shap_abs = np.abs(shap_vals)
-                            top_shap_idx = np.argsort(shap_abs)[::-1][:8]
+                                sv_vals = (sv[0,:,y_pred[0]-1]
+                                           if sv.ndim==3 else sv[0])
+                            sv_abs = np.abs(sv_vals)
+                            top_sv = np.argsort(sv_abs)[::-1][:8]
                             st.markdown('**Top 8 SHAP贡献特征:**')
-                            shap_df = pd.DataFrame({
-                                '特征索引': top_shap_idx,
-                                'SHAP值': shap_vals[top_shap_idx].round(4),
-                                '贡献方向': ['↑推高' if v>0 else '↓压低'
-                                          for v in shap_vals[top_shap_idx]],
-                            })
-                            st.dataframe(shap_df, use_container_width=True, hide_index=True)
+                            st.dataframe(pd.DataFrame({
+                                '特征索引': top_sv,
+                                'SHAP值': sv_vals[top_sv].round(4),
+                                '方向': ['↑推高' if v>0 else '↓压低'
+                                        for v in sv_vals[top_sv]],
+                            }), use_container_width=True, hide_index=True)
                             plt.close('all')
                     except Exception as e:
                         st.info(f'SHAP暂不可用: {str(e)[:80]}')
 
-                # ---- 脑区异常定位图 ----
+                LOG.info(f'单样本分析完成: {selected_subj} → '
+                         f'预测{pred_label}({pred_prob:.1%})')
+
+            # ================================================================
+            # 脑区可视化（在按钮外部，使用 session_state 持久化数据）
+            # 这样交互控件触发 rerun 时图表不会消失
+            # ================================================================
+            if st.session_state.get('analysis_done'):
+                deviations = st.session_state['deviations']
+                aal_map = st.session_state['aal_map']
+
+                # 脑区热力图
                 st.markdown('### 🗺️ 脑区异常定位')
                 st.caption('对460维脑网络特征逐脑区聚合偏离度，定位异常最显著的脑区。')
                 st.plotly_chart(
                     plot_brain_region_heatmap(deviations, aal_map, top_n=20),
                     use_container_width=True)
-                
-                # ---- ✨ 增强版 3D 脑图可视化（功能网络分区着色） ----
+
+                # ---- 3D 脑图 ----
                 st.markdown('---')
                 st.markdown('### 🧠 3D 脑区功能网络空间分布')
-                st.caption('💡 **颜色说明**: 按功能网络分区着色，悬停查看脑区名称、网络归属和偏离度')
-                
-                # 加载功能网络分类映射
+                st.caption('💡 **颜色**: 按功能网络分区着色 | 悬停查看脑区名称和偏离度')
+
                 network_map = get_brain_network_classification()
                 coordinates = load_aal90_coordinates()
-                
-                # 使用 session_state 持久化 3D 脑图控件状态
-                if 'brain3d_display_mode' not in st.session_state:
-                    st.session_state.brain3d_display_mode = 'Top N 异常脑区'
-                if 'brain3d_top_n' not in st.session_state:
-                    st.session_state.brain3d_top_n = 20
-                if 'brain3d_threshold' not in st.session_state:
-                    st.session_state.brain3d_threshold = 0.0
-                if 'brain3d_camera_view' not in st.session_state:
-                    st.session_state.brain3d_camera_view = 'default'
-                
-                # 控制面板：4列布局
+
+                # 控件用表单包裹，避免每次变化都触发重绘
                 st.markdown('#### 🎛️ 交互控制面板')
-                col_ctrl1, col_ctrl2, col_ctrl3, col_ctrl4 = st.columns(4)
-                
-                with col_ctrl1:
-                    # 显示模式选择
-                    display_mode = st.radio(
-                        '显示模式',
-                        options=['Top N 异常脑区', '全部90脑区'],
-                        index=0 if st.session_state.brain3d_display_mode == 'Top N 异常脑区' else 1,
-                        horizontal=True,
-                        key='brain3d_display_mode_radio'
-                    )
-                    st.session_state.brain3d_display_mode = display_mode
-                    show_all_3d = (display_mode == '全部90脑区')
-                
-                with col_ctrl2:
-                    # Top N 滑块（仅在Top N模式下显示）
-                    if not show_all_3d:
-                        top_n_3d = st.slider(
-                            '显示 Top N',
-                            min_value=5, max_value=40, 
-                            value=st.session_state.brain3d_top_n, 
-                            step=5,
-                            help='仅显示偏离度最高的N个脑区',
-                            key='brain3d_top_n_slider'
-                        )
-                        st.session_state.brain3d_top_n = top_n_3d
-                    else:
-                        top_n_3d = 90
-                
-                with col_ctrl3:
-                    # 偏离度阈值过滤
-                    deviation_threshold = st.slider(
-                        '偏离度阈值',
-                        min_value=0.0, max_value=2.0, 
-                        value=st.session_state.brain3d_threshold, 
-                        step=0.1,
-                        help='低于此阈值的脑区将不显示',
-                        key='brain3d_threshold_slider'
-                    )
-                    st.session_state.brain3d_threshold = deviation_threshold
-                
-                with col_ctrl4:
-                    # 视角切换按钮
-                    camera_view = st.selectbox(
-                        '预设视角',
-                        options=['default', 'top', 'side', 'front'],
-                        index=['default', 'top', 'side', 'front'].index(st.session_state.brain3d_camera_view),
-                        format_func=lambda x: {
-                            'default': '🔄 默认斜45°',
-                            'top': '⬆️ 俯视图',
-                            'side': '➡️ 侧视图',
-                            'front': '👁️ 前视图'
-                        }[x],
-                        help='切换不同的观察视角',
-                        key='brain3d_camera_select'
-                    )
-                    st.session_state.brain3d_camera_view = camera_view
-                
-                # 网络图例说明
-                st.markdown('#### 🎨 功能网络图例')
-                legend_cols = st.columns(7)
-                network_legend = [
-                    ('DMN', '默认模式网络', '#2196F3', 'PCUN, PCG, ANG, HIP'),
-                    ('SN', '突显网络', '#F44336', 'INS, AMY, ACG'),
-                    ('DAN', '背侧注意网络', '#4CAF50', 'SPG, IPL, MFG'),
-                    ('Visual', '视觉网络', '#9C27B0', 'CUN, CAL, FFG'),
-                    ('Motor', '运动网络', '#FF9800', 'PreCG, SMA'),
-                    ('Auditory', '听觉网络', '#00BCD4', 'STG, HES'),
-                    ('Subcortical', '皮层下网络', '#9E9E9E', 'THA, CAU'),
-                ]
-                for idx, (abbr, name_cn, color, examples) in enumerate(network_legend):
-                    with legend_cols[idx]:
-                        st.markdown(
-                            f'<div style="background:{color};color:white;padding:8px;'
-                            f'border-radius:5px;text-align:center;margin:2px 0;">'
-                            f'<b>{abbr}</b><br>'
-                            f'<small>{name_cn}</small><br>'
-                            f'<small style="opacity:0.8">{examples}</small>'
-                            f'</div>',
-                            unsafe_allow_html=True
-                        )
-                
-                # 渲染 3D 脑图
+                c1, c2, c3, c4 = st.columns(4)
+                with c1:
+                    show_all = st.radio('显示模式',
+                        ['Top N 异常', '全部90脑区'],
+                        key='brain3d_mode', horizontal=True)
+                with c2:
+                    top_n_3d = st.slider('Top N', 5, 40,
+                        value=st.session_state.get('brain3d_topn', 20),
+                        step=5, key='brain3d_topn',
+                        disabled=(show_all == '全部90脑区'))
+                with c3:
+                    thresh = st.slider('偏离度阈值', 0.0, 2.0,
+                        value=st.session_state.get('brain3d_thresh', 0.0),
+                        step=0.1, key='brain3d_thresh')
+                with c4:
+                    cam = st.selectbox('视角',
+                        ['默认', '俯视', '侧视', '前视'],
+                        key='brain3d_cam')
+
+                cam_map = {'默认':'default','俯视':'top','侧视':'side','前视':'front'}
                 fig_3d = plot_brain_3d_interactive(
                     deviations, aal_map, coordinates, network_map,
-                    top_n=top_n_3d,
-                    show_all=show_all_3d,
-                    deviation_threshold=deviation_threshold,
-                    camera_view=camera_view
-                )
-                st.plotly_chart(fig_3d, use_container_width=True, height=600)
-                
-                # HTML 导出按钮
-                st.markdown('---')
-                col_export1, col_export2 = st.columns([1, 4])
-                with col_export1:
-                    if st.button('📥 导出 3D 视图为 HTML', use_container_width=True):
-                        try:
-                            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-                            html_path = export_3d_brain_to_html(
-                                fig_3d, 
-                                filename=f'brain_3d_view_{timestamp}.html'
-                            )
-                            st.success(f'✅ 已导出: {html_path}')
-                            LOG.info(f'3D脑图导出: {html_path}')
-                        except Exception as e:
-                            st.error(f'❌ 导出失败: {e}')
-                            LOG.error(f'3D脑图导出失败: {e}')
-                
-                st.caption('💡 **交互提示**: 鼠标左键拖动旋转视角 | 滚轮缩放 | 悬停查看详细信息')
+                    top_n=90 if show_all == '全部90脑区' else top_n_3d,
+                    show_all=(show_all == '全部90脑区'),
+                    deviation_threshold=thresh,
+                    camera_view=cam_map.get(cam, 'default'))
+                st.plotly_chart(fig_3d, use_container_width=True)
 
-                
-                st.caption('💡 **交互提示**: 鼠标左键拖动旋转视角 | 滚轮缩放 | 悬停查看详细信息')
-                
-                # ---- 度中心度偏离图 ----
+                # HTML 导出
+                if st.button('📥 导出3D脑图为HTML'):
+                    ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+                    html_path = BASE_DIR / f'brain_3d_{ts}.html'
+                    fig_3d.write_html(str(html_path))
+                    st.success(f'已导出: {html_path}')
+                    LOG.info(f'3D脑图导出: {html_path}')
+
+                st.caption('💡 鼠标拖动旋转 | 滚轮缩放 | 悬停查看详情')
+
+                # 度中心度偏离
                 st.markdown('#### 📊 度中心度偏离 Top30')
                 st.caption('度中心度(DC)反映脑区连接强度，是AD最敏感拓扑属性之一。')
                 st.plotly_chart(
