@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+*.egg-info/
+dist/
+*.whl
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Data files - 允许上传核心数据文件
+!all.xlsx
+!AAL90_region_info.xls
+# 排除其他大型数据文件
+完整数据.xlsx
+*.xlsx
+*.xls
+*.csv
+!requirements.txt
+
+# Model files - 允许上传预训练模型
+saved_models/*.pkl
+!saved_models/.gitkeep
+
+# Results - 保留关键结果图
+!results/confusion_matrix.png
+results/*.png
+results/*.csv
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
